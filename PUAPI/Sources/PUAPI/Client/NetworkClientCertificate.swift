@@ -47,19 +47,4 @@ struct NetworkClientCertificate {
   var certificate: SecCertificate? {
     SecCertificateCreateWithData(nil, data as CFData)
   }
-
-  var publicKey: SecKey? {
-    var trust: SecTrust!
-
-    guard let certificate = certificate else { return nil }
-
-    let status = SecTrustCreateWithCertificates(
-      certificate,
-      SecPolicyCreateBasicX509(),
-      &trust)
-
-    guard status == noErr else { return nil }
-
-    return SecTrustCopyKey(trust)
-  }
 }
