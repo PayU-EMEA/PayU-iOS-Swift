@@ -200,9 +200,15 @@ public final class PaymentCardWidget: UIView {
     dateTextInputView.onTextDidChange = { [weak self] text in self?._service?.didChangeDate(text) }
     numberTextInputView.onTextDidChange = { [weak self] text in self?._service?.didChangeNumber(text) }
 
-    cvvTextInputView.keyboardType = .numberPad
-    dateTextInputView.keyboardType = .numberPad
-    numberTextInputView.keyboardType = .numberPad
+    cvvTextInputView.keyboardType = .asciiCapableNumberPad
+    dateTextInputView.keyboardType = .asciiCapableNumberPad
+    numberTextInputView.keyboardType = .asciiCapableNumberPad
+
+    numberTextInputView.textContentType = .creditCardNumber
+    if #available(iOS 17.0, *) {
+      dateTextInputView.textContentType = .creditCardExpiration
+      cvvTextInputView.textContentType = .creditCardSecurityCode
+    }
 
     cvvTextInputView.nextActiveResponder = nil
     dateTextInputView.nextActiveResponder = cvvTextInputView
@@ -330,20 +336,15 @@ private extension PaymentCardWidget {
     stackView.distribution = .fill
     stackView.alignment = .fill
 
-    if let secureView = SecureField().secureContainer {
-      secureView.addSubview(stackView)
-      stackView.pinEdges()
-      addSubview(secureView)
-      secureView.pinEdges()
-    } else {
-      addSubview(stackView)
-    }
-
-    stackView.translatesAutoresizingMaskIntoConstraints = false
-    stackView.leadingAnchor.constraint(equalTo: leadingAnchor).isActive = true
-    stackView.topAnchor.constraint(equalTo: topAnchor).isActive = true
-    stackView.trailingAnchor.constraint(equalTo: trailingAnchor).isActive = true
-    stackView.bottomAnchor.constraint(equalTo: bottomAnchor).isActive = true
+    let protectedView = ScreenCaptureProtectedView(contentView: stackView)
+    addSubview(protectedView)
+    protectedView.translatesAutoresizingMaskIntoConstraints = false
+    NSLayoutConstraint.activate([
+      protectedView.leadingAnchor.constraint(equalTo: leadingAnchor),
+      protectedView.topAnchor.constraint(equalTo: topAnchor),
+      protectedView.trailingAnchor.constraint(equalTo: trailingAnchor),
+      protectedView.bottomAnchor.constraint(equalTo: bottomAnchor)
+    ])
 
     if configuration.shouldDisplayHeader { stackView.addArrangedSubview(makeInformationView()) }
     if configuration.shouldDisplayCardProviders { stackView.addArrangedSubview(makeProvidersView()) }
