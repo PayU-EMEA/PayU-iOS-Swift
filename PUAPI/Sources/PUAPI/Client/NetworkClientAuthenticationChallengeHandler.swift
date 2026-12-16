@@ -1,6 +1,6 @@
 //
 //  NetworkClientAuthenticationChallengeHandler.swift
-//  
+//
 //  Created by PayU S.A. on 14/12/2022.
 //  Copyright © 2022 PayU S.A. All rights reserved.
 //
@@ -11,12 +11,14 @@ import Security
 class NetworkClientAuthenticationChallengeHandler: NSObject {
 
   // MARK: - Private Properties
-  private let certificates: [NetworkClientCertificate]
+  private let anchorCertificates: [SecCertificate]
   private let configuration: NetworkClientConfiguration
 
   // MARK: - Initialization
-  init(configuration: NetworkClientConfiguration) {
-    self.certificates = NetworkClientCertificate.certificates()
+  init(
+    configuration: NetworkClientConfiguration,
+    certificates: [NetworkClientCertificate] = NetworkClientCertificate.certificates()) {
+    self.anchorCertificates = certificates.compactMap { $0.certificate }
     self.configuration = configuration
   }
 }
@@ -28,85 +30,27 @@ extension NetworkClientAuthenticationChallengeHandler: URLSessionDelegate {
     didReceive challenge: URLAuthenticationChallenge,
     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
 
-      guard let serverTrust = challenge.protectionSpace.serverTrust else {
+      guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+            let serverTrust = challenge.protectionSpace.serverTrust,
+            let hostname = configuration.baseUrl.host,
+            !anchorCertificates.isEmpty else {
         completionHandler(.cancelAuthenticationChallenge, nil)
         return
       }
 
-      guard let hostname = configuration.baseUrl.host else {
+      guard SecTrustSetPolicies(serverTrust, SecPolicyCreateSSL(true, hostname as CFString)) == errSecSuccess,
+            SecTrustSetAnchorCertificates(serverTrust, anchorCertificates as CFArray) == errSecSuccess,
+            SecTrustSetAnchorCertificatesOnly(serverTrust, true) == errSecSuccess else {
         completionHandler(.cancelAuthenticationChallenge, nil)
         return
       }
 
-      let policy = SecPolicyCreateSSL(true, hostname as CFString)
-      let policies = NSArray(object: policy)
-      let status = SecTrustSetPolicies(serverTrust, policies)
-
-      guard status == noErr else {
+      var error: CFError?
+      guard SecTrustEvaluateWithError(serverTrust, &error) else {
         completionHandler(.cancelAuthenticationChallenge, nil)
         return
       }
 
-      guard serverTrust.valid else {
-        completionHandler(.cancelAuthenticationChallenge, nil)
-        return
-      }
-
-      let serverTrustPublicKeys = serverTrust.publicKeys
-      let certificatePublicKeys = certificates.compactMap { $0.publicKey }
-
-      for serverTrustPublicKey in serverTrustPublicKeys {
-        for certificatePublicKey in certificatePublicKeys {
-          if serverTrustPublicKey == certificatePublicKey {
-            let credential = URLCredential(trust: serverTrust)
-            completionHandler(.useCredential, credential)
-            return
-          }
-        }
-      }
-
-      completionHandler(.cancelAuthenticationChallenge, nil)
+      completionHandler(.useCredential, URLCredential(trust: serverTrust))
     }
-}
-
-private extension SecTrust {
-  var valid: Bool {
-    var error: CFError?
-
-    guard SecTrustEvaluateWithError(self, &error) else {
-      return false
-    }
-
-    let exceptions = SecTrustCopyExceptions(self)
-    _ = SecTrustSetExceptions(self, exceptions)
-
-    guard SecTrustEvaluateWithError(self, &error) else {
-      return false
-    }
-
-    return true
-  }
-
-  var publicKeys: [SecKey] {
-    var publicKeys: [SecKey] = []
-    let certificateChain = SecTrustCopyCertificateChain(self) as? [SecCertificate] ?? []
-
-    for certificate in certificateChain {
-      let certificates = [certificate] as CFArray
-
-      var trust: SecTrust!
-
-      let status = SecTrustCreateWithCertificates(
-        certificates,
-        SecPolicyCreateBasicX509(),
-        &trust)
-
-      guard status == noErr else { continue }
-
-
-      guard let publicKey = SecTrustCopyKey(trust) else { continue }
-      publicKeys.append(publicKey)
-    }
-    return publicKeys
-  }
 }

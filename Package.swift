@@ -242,6 +242,9 @@ let package = Package(
       dependencies: [
         "PUAPI",
         "PUCore"
+      ],
+      resources: [
+        .process("../PUAPITests/Data/Files")
       ]
     ),
     .testTarget(

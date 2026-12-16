@@ -19,6 +19,7 @@ public extension Foundation.Bundle {
     case PUTheme = "PUTheme"
     case PUTranslations = "PUTranslations"
 
+    case PUAPITests = "PUAPITests"
     case PUCoreTests = "PUCoreTests"
     case PUPaymentMethodsTests = "PUPaymentMethodsTests"
 
