@@ -37,6 +37,7 @@ generate PUCoreTests PUCore
 generate PUPaymentCardTests PUAPI PUCore PUPaymentCard
 generate PUPaymentCardScannerTests PUCore PUPaymentCardScanner
 generate PUPaymentMethodsTests PUApplePay PUCore PUPaymentMethods PUTranslations
+generate PUThemeTests PUTheme
 generate PUThreeDSTests PUAPI PUThreeDS
 generate PUTranslationsTests PUCore PUTranslations
 generate PUWebPaymentsTests PUAPI PUWebPayments
