@@ -57,6 +57,7 @@ final class PaymentCardTextInputView: PUTextField {
     self.setupBottomAccessoryView(error: nil)
     self.placeholder = decoration.hintText.localized()
     self.delegate = self
+    self.addTarget(self, action: #selector(actionEditingChanged(_:)), for: .editingChanged)
   }
 
   required init?(coder: NSCoder) {
@@ -73,6 +74,16 @@ final class PaymentCardTextInputView: PUTextField {
       setupBottomAccessoryView(error: message.localized())
       throw error
     }
+  }
+
+  // MARK: - Actions
+  @objc private func actionEditingChanged(_ sender: Any) {
+    let rawText = text ?? ""
+    let formattedText = formatter.formatted(rawText)
+    if formattedText != rawText {
+      text = formattedText
+    }
+    onTextDidChange?(formattedText)
   }
 
   // MARK: - Private Methods
@@ -96,13 +107,10 @@ extension PaymentCardTextInputView: UITextFieldDelegate {
     textField.text = formattedText
     onTextDidChange?(formattedText)
 
-      if !editedText.isEmpty && (nextActiveResponder != nil) {
-        do {
-            if (try validator.canBeCompleted(editedText)){
-                nextActiveResponder?.becomeFirstResponder()
-            }
-        } catch {
-        }
+    if !editedText.isEmpty, let nextActiveResponder, (try? validator.canBeCompleted(editedText)) == true {
+      DispatchQueue.main.async {
+        nextActiveResponder.becomeFirstResponder()
+      }
     }
 
     return false
