@@ -1,3 +1,8 @@
+## 3.1.0
+* Removed Kingfisher dependency, remote images are loaded and cached by the SDK
+* SSL pinning without system store
+* Fixed double paste card when Autofill is used
+
 ## 3.0.2
 * Added new certificate for ssl pinning
 

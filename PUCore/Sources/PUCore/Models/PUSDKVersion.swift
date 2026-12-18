@@ -1,4 +1,4 @@
 public enum PUSDKVersion {
   // Keep in sync with `s.version` in `PUSDK.podspec`.
-  public static let current = "3.0.2"
+  public static let current = "3.1.0"
 }
