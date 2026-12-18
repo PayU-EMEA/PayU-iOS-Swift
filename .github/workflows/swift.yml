@@ -15,16 +15,16 @@ jobs:
           - xcode: "26.5"
             runner: macos-26
             destination: "platform=iOS Simulator,OS=26.5,arch=arm64,name=iPhone 17 Pro"
-          # `xcode-27` is a preview runner image (macOS 27): https://github.com/actions/runner-images/issues/14404
-          - xcode: "27.1"
+          - xcode: "27.2"
             runner: xcode-27
-            destination: "platform=iOS Simulator,OS=27.0,arch=arm64,name=iPhone 18 Pro"
+            destination: "platform=iOS Simulator,OS=27.2,arch=arm64,name=iPhone 18 Pro"
 
     env:
       XCODE_SCHEME: "PUSDK-Package"
       XCODE_DESTINATION: ${{ matrix.destination }}
 
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
 
     steps:
     - name: Set Xcode version
@@ -55,16 +55,16 @@ jobs:
           - xcode: "26.5"
             runner: macos-26
             destination: "platform=iOS Simulator,OS=26.5,arch=arm64,name=iPhone 17 Pro"
-          # `xcode-27` is a preview runner image (macOS 27): https://github.com/actions/runner-images/issues/14404
-          - xcode: "27.1"
+          - xcode: "27.2"
             runner: xcode-27
-            destination: "platform=iOS Simulator,OS=27.0,arch=arm64,name=iPhone 18 Pro"
+            destination: "platform=iOS Simulator,OS=27.2,arch=arm64,name=iPhone 18 Pro"
 
     env:
       XCODE_SCHEME: "PUSDK-Package"
       XCODE_DESTINATION: ${{ matrix.destination }}
 
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
 
     steps:
     - name: Set Xcode version
@@ -86,4 +86,6 @@ jobs:
                    -destination '${{env.XCODE_DESTINATION}}' \
                    -testLanguage en \
                    -testRegion en_US \
+                   -test-timeouts-enabled YES \
+                   -default-test-execution-time-allowance 60 \
                    test

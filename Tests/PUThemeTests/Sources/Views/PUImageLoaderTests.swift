@@ -13,25 +13,21 @@ final class PUImageLoaderTests: XCTestCase {
   // MARK: - Private Properties
   private let url = URL(string: "https://example.com/logo.png")!
   private var directory: URL!
-  private var requestCount = 0
-  private let lock = NSLock()
+  private var dataLoader: FakeDataLoader!
+  private var requestCount: Int { dataLoader.requestCount }
 
   // MARK: - Lifecycle
   override func setUpWithError() throws {
     directory = FileManager.default.temporaryDirectory
-      .appendingPathComponent(UUID().uuidString, isDirectory: true)
-    requestCount = 0
-    StubURLProtocol.gate = nil
-    StubURLProtocol.handler = { [unowned self] request in
-      lock.withLock { requestCount += 1 }
-      return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, makePNG())
+    .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    dataLoader = FakeDataLoader()
+    dataLoader.response = { [unowned self] url in
+      (makePNG(), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
     }
   }
 
   override func tearDownWithError() throws {
-    StubURLProtocol.gate?.signal()
-    StubURLProtocol.gate = nil
-    StubURLProtocol.handler = nil
+    dataLoader = nil
     try? FileManager.default.removeItem(at: directory)
   }
 
@@ -51,8 +47,8 @@ final class PUImageLoaderTests: XCTestCase {
   }
 
   func testLoadImageShouldNotCallCompletionNorSaveFileWhenStatusCodeIsNotSuccessful() throws {
-    StubURLProtocol.handler = { request in
-      (HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+    dataLoader.response = { url in
+      (Data(), HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil))
     }
     let sut = makeSUT()
     let notCompleted = expectation(description: "completion")
@@ -65,8 +61,8 @@ final class PUImageLoaderTests: XCTestCase {
   }
 
   func testLoadImageShouldNotCallCompletionWhenDataIsNotImage() throws {
-    StubURLProtocol.handler = { request in
-      (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("html".utf8))
+    dataLoader.response = { url in
+      (Data("html".utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
     }
     let sut = makeSUT()
     let notCompleted = expectation(description: "completion")
@@ -80,21 +76,21 @@ final class PUImageLoaderTests: XCTestCase {
 
   // MARK: - Concurrent Loads
   func testLoadImageShouldShareOneRequestForConcurrentLoadsOfSameURL() {
-    StubURLProtocol.gate = DispatchSemaphore(value: 0)
+    dataLoader.holdResponses()
     let sut = makeSUT()
     let completed = expectation(description: "completion")
     completed.expectedFulfillmentCount = 2
 
     sut.loadImage(from: url) { _ in completed.fulfill() }
     sut.loadImage(from: url) { _ in completed.fulfill() }
-    StubURLProtocol.gate?.signal()
+    dataLoader.releaseResponses()
 
     wait(for: [completed], timeout: 2)
     XCTAssertEqual(requestCount, 1)
   }
 
   func testLoadImageShouldCompleteRemainingLoadWhenOtherLoadOfSameURLIsCancelled() {
-    StubURLProtocol.gate = DispatchSemaphore(value: 0)
+    dataLoader.holdResponses()
     let sut = makeSUT()
     let cancelledCompleted = expectation(description: "cancelled completion")
     cancelledCompleted.isInverted = true
@@ -103,7 +99,7 @@ final class PUImageLoaderTests: XCTestCase {
     let task = sut.loadImage(from: url) { _ in cancelledCompleted.fulfill() }
     sut.loadImage(from: url) { _ in completed.fulfill() }
     task?.cancel()
-    StubURLProtocol.gate?.signal()
+    dataLoader.releaseResponses()
 
     wait(for: [completed], timeout: 2)
     wait(for: [cancelledCompleted], timeout: 0.2)
@@ -111,28 +107,27 @@ final class PUImageLoaderTests: XCTestCase {
   }
 
   func testLoadImageShouldNotCallCompletionWhenCancelled() {
-    StubURLProtocol.gate = DispatchSemaphore(value: 0)
+    dataLoader.holdResponses()
     let sut = makeSUT()
     let notCompleted = expectation(description: "completion")
     notCompleted.isInverted = true
 
     let task = sut.loadImage(from: url) { _ in notCompleted.fulfill() }
     task?.cancel()
-    StubURLProtocol.gate?.signal()
+    dataLoader.releaseResponses()
 
     wait(for: [notCompleted], timeout: 0.5)
   }
 
   func testLoadImageShouldStartNewRequestAfterPreviousLoadOfSameURLIsCancelled() {
-    StubURLProtocol.gate = DispatchSemaphore(value: 0)
+    dataLoader.holdResponses()
     let sut = makeSUT()
     let completed = expectation(description: "completion")
 
     let task = sut.loadImage(from: url) { _ in }
     task?.cancel()
     sut.loadImage(from: url) { _ in completed.fulfill() }
-    StubURLProtocol.gate?.signal()
-    StubURLProtocol.gate?.signal()
+    dataLoader.releaseResponses()
 
     wait(for: [completed], timeout: 2)
   }
@@ -250,9 +245,7 @@ final class PUImageLoaderTests: XCTestCase {
 
   // MARK: - Helpers
   private func makeSUT() -> PUImageLoader {
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.protocolClasses = [StubURLProtocol.self]
-    return PUImageLoader(session: URLSession(configuration: configuration), directory: directory)
+    PUImageLoader(dataLoader: dataLoader, directory: directory)
   }
 
   private func load(_ url: URL, with sut: PUImageLoader) {
@@ -281,30 +274,57 @@ final class PUImageLoaderTests: XCTestCase {
   }
 }
 
-// MARK: - StubURLProtocol
-private final class StubURLProtocol: URLProtocol {
+// MARK: - FakeDataLoader
+/// Responds synchronously with `response`, or holds responses until `releaseResponses()`.
+private final class FakeDataLoader: PUImageDataLoading {
 
-  static var handler: ((URLRequest) -> (HTTPURLResponse, Data))?
-  /// When set, each response waits for one `signal()`, so concurrent loads can be arranged before it arrives.
-  static var gate: DispatchSemaphore?
-
-  override class func canInit(with request: URLRequest) -> Bool { true }
-
-  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-  override func startLoading() {
-    _ = Self.gate?.wait(timeout: .now() + 2)
-
-    guard let handler = Self.handler else {
-      client?.urlProtocol(self, didFailWithError: URLError(.unknown))
-      return
-    }
-
-    let (response, data) = handler(request)
-    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-    client?.urlProtocol(self, didLoad: data)
-    client?.urlProtocolDidFinishLoading(self)
+  private struct Request {
+    let url: URL
+    let completion: (Data?, URLResponse?) -> Void
   }
 
-  override func stopLoading() {}
+  var response: ((URL) -> (Data?, URLResponse?))?
+
+  private let lock = NSLock()
+  private var isHolding = false
+  private var held: [UUID: Request] = [:]
+  private var _requestCount = 0
+
+  var requestCount: Int { lock.withLock { _requestCount } }
+
+  /// Requests started from now on wait for `releaseResponses()`.
+  func holdResponses() {
+    lock.withLock { isHolding = true }
+  }
+
+  /// Responds to held requests that were not cancelled, and lets the following requests respond immediately.
+  func releaseResponses() {
+    let released = lock.withLock { () -> [Request] in
+      isHolding = false
+      defer { held = [:] }
+      return Array(held.values)
+    }
+    released.forEach(respond)
+  }
+
+  func loadData(from url: URL, completion: @escaping (Data?, URLResponse?) -> Void) -> () -> Void {
+    let id = UUID()
+    let request = Request(url: url, completion: completion)
+    let shouldHold = lock.withLock { () -> Bool in
+      _requestCount += 1
+      if isHolding { held[id] = request }
+      return isHolding
+    }
+    if !shouldHold {
+      respond(request)
+    }
+    return { [weak self] in
+      self?.lock.withLock { _ = self?.held.removeValue(forKey: id) }
+    }
+  }
+
+  private func respond(_ request: Request) {
+    let (data, response) = response?(request.url) ?? (nil, nil)
+    request.completion(data, response)
+  }
 }
