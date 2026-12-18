@@ -35,6 +35,25 @@ protocol PUImageLoaderProtocol: AnyObject {
   func loadImage(from url: URL, completion: @escaping (UIImage) -> Void) -> PUImageLoaderTask?
 }
 
+/// Downloads the data of a remote image.
+protocol PUImageDataLoading {
+  /// Starts the download. `completion` may be called on any thread, and is not called after cancellation.
+  /// - Returns: Closure that cancels the download.
+  func loadData(from url: URL, completion: @escaping (Data?, URLResponse?) -> Void) -> () -> Void
+}
+
+extension URLSession: PUImageDataLoading {
+  func loadData(from url: URL, completion: @escaping (Data?, URLResponse?) -> Void) -> () -> Void {
+    let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+    let task = dataTask(with: request) { data, response, error in
+      if (error as? URLError)?.code == .cancelled { return }
+      completion(data, response)
+    }
+    task.resume()
+    return task.cancel
+  }
+}
+
 /// Loads remote images with a memory cache and a disk cache in `Caches/PUSDK/Images`.
 ///
 /// Disk entries expire after 7 days without access, and the disk cache is trimmed
@@ -46,14 +65,13 @@ final class PUImageLoader: PUImageLoaderProtocol {
   private struct Constants {
     static let diskTimeToLive: TimeInterval = 7 * 24 * 60 * 60
     static let diskSizeLimit = 20 * 1024 * 1024
-    static let requestTimeout: TimeInterval = 15
   }
 
   // MARK: - Public Properties
   static let shared = PUImageLoader()
 
   // MARK: - Private Properties
-  private let session: URLSession
+  private let dataLoader: PUImageDataLoading
   private let cache = NSCache<NSURL, UIImage>()
   private let directory: URL
 
@@ -63,11 +81,11 @@ final class PUImageLoader: PUImageLoaderProtocol {
 
   // MARK: - Initialization
   init(
-    session: URLSession = URLSession(configuration: .ephemeral),
+    dataLoader: PUImageDataLoading = URLSession(configuration: .ephemeral),
     memoryLimit: Int = 20 * 1024 * 1024,
     directory: URL? = nil
   ) {
-    self.session = session
+    self.dataLoader = dataLoader
     self.directory = directory
       ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("PUSDK/Images", isDirectory: true)
@@ -96,7 +114,7 @@ final class PUImageLoader: PUImageLoaderProtocol {
 // MARK: - Load
 private extension PUImageLoader {
   final class Load {
-    var task: URLSessionDataTask?
+    var cancel: (() -> Void)?
     var completions: [UUID: (UIImage) -> Void] = [:]
   }
 
@@ -117,8 +135,7 @@ private extension PUImageLoader {
       return
     }
 
-    let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Constants.requestTimeout)
-    let task = session.dataTask(with: request) { [weak self] data, response, _ in
+    load.cancel = dataLoader.loadData(from: url) { [weak self] data, response in
       self?.queue.async {
         guard let self = self else { return }
         let image = self.decode(data, response: response)
@@ -129,8 +146,6 @@ private extension PUImageLoader {
         self.finish(load, for: url, with: image)
       }
     }
-    load.task = task
-    task.resume()
   }
 
   /// Runs on `queue`.
@@ -152,7 +167,7 @@ private extension PUImageLoader {
     load.completions[id] = nil
 
     guard load.completions.isEmpty else { return }
-    load.task?.cancel()
+    load.cancel?()
     loads[url] = nil
   }
 
