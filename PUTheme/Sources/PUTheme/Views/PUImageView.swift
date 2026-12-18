@@ -5,7 +5,6 @@
 //  Copyright © 2022 PayU S.A. All rights reserved.
 //
 
-import Kingfisher
 import UIKit
 
 #if canImport(PUCore)
@@ -21,6 +20,13 @@ public class PUImageView: UIImageView {
     }
   }
 
+  // MARK: - Internal Properties
+  var imageLoader: PUImageLoaderProtocol = PUImageLoader.shared
+
+  // MARK: - Private Properties
+  private var loadTask: PUImageLoaderTask?
+  private var currentURL: URL?
+
   // MARK: - Initialization
   public convenience init(brandImageProvider: BrandImageProvider?) {
     self.init(frame: .zero)
@@ -30,11 +36,33 @@ public class PUImageView: UIImageView {
 
   // MARK: - Public Methods
   public func prepareForReuse() {
-    kf.cancelDownloadTask()
+    cancelLoading()
   }
 
   // MARK: - Private Methods
+  private func cancelLoading() {
+    loadTask?.cancel()
+    loadTask = nil
+    currentURL = nil
+  }
+
+  private func loadImage(from urlString: String) {
+    // Clear the previous image, so a reused view never shows a stale one
+    // (e.g. when the new image fails to load).
+    image = nil
+    currentURL = URL(string: urlString)
+    guard let url = currentURL else { return }
+
+    loadTask = imageLoader.loadImage(from: url) { [weak self] image in
+      guard let self = self, self.currentURL == url else { return }
+
+      self.image = image
+      self.loadTask = nil
+    }
+  }
+
   private func setupWithBrandImageProvider() {
+    cancelLoading()
     guard let brandImageProvider = brandImageProvider else { return }
 
     switch brandImageProvider {
@@ -42,17 +70,17 @@ public class PUImageView: UIImageView {
         self.image = image
         self.tintColor = PUTheme.theme.colorTheme.primary2
         self.contentMode = contentMode
-    case .dynamicAsset(let imageFn, let contentMode):
-        self.image = imageFn();
+      case .dynamicAsset(let imageFn, let contentMode):
+        self.image = imageFn()
         self.tintColor = PUTheme.theme.colorTheme.primary2
         self.contentMode = contentMode
       case .dynamic:
         guard let url = brandImageProvider.url else { return }
-        kf.setImage(with: URL(string: url))
+        loadImage(from: url)
         self.contentMode = .scaleAspectFit
       case .url(let url):
         guard let url = url else { return }
-        kf.setImage(with: URL(string: url))
+        loadImage(from: url)
         self.contentMode = .scaleAspectFit
     }
   }
