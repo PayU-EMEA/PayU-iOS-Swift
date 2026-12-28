@@ -187,9 +187,6 @@ let package = Package(
         "PUCore"
       ],
       path: "PUTheme",
-      resources: [
-        .process("../PUTheme/Sources/PUTheme/Resources")
-      ],
       linkerSettings: [
         .linkedFramework(
           "UIKit",

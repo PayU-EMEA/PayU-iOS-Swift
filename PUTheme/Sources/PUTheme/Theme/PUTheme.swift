@@ -528,56 +528,56 @@ public struct PUTheme {
         .Style
         .Builder()
         .color(colorTheme.secondaryGray1)
-        .font(.defaultFont(size: 24.0, weight: .regular))
+        .font(.systemFont(ofSize: 24.0))
         .build()
 
       private lazy var subtitle1 = TextTheme
         .Style
         .Builder()
         .color(colorTheme.secondaryGray1)
-        .font(.defaultFont(size: 16.0, weight: .regular))
+        .font(.systemFont(ofSize: 16.0))
         .build()
 
       private lazy var subtitle2 = TextTheme
         .Style
         .Builder()
         .color(colorTheme.secondaryGray1)
-        .font(.defaultFont(size: 14.0, weight: .regular))
+        .font(.systemFont(ofSize: 14.0))
         .build()
 
       private lazy var bodyText1 = TextTheme
         .Style
         .Builder()
         .color(colorTheme.secondaryGray1)
-        .font(.defaultFont(size: 16.0, weight: .regular))
+        .font(.systemFont(ofSize: 16.0))
         .build()
 
       private lazy var bodyText2 = TextTheme
         .Style
         .Builder()
         .color(colorTheme.secondaryGray2)
-        .font(.defaultFont(size: 14.0, weight: .regular))
+        .font(.systemFont(ofSize: 14.0))
         .build()
 
       private lazy var caption = TextTheme
         .Style
         .Builder()
         .color(colorTheme.secondaryGray2)
-        .font(.defaultFont(size: 14.0, weight: .regular))
+        .font(.systemFont(ofSize: 14.0))
         .build()
 
       private lazy var button = TextTheme
         .Style
         .Builder()
         .color(colorTheme.secondaryGray3)
-        .font(.defaultFont(size: 14.0, weight: .regular))
+        .font(.systemFont(ofSize: 14.0))
         .build()
 
       private lazy var overline = TextTheme
         .Style
         .Builder()
         .color(colorTheme.secondaryGray1)
-        .font(.defaultFont(size: 12.0, weight: .regular))
+        .font(.systemFont(ofSize: 12.0))
         .build()
 
 
@@ -660,9 +660,7 @@ public struct PUTheme {
     private lazy var textTheme = PUTheme.TextTheme.Builder(colorTheme).build()
 
     // MARK: - Initialization
-    public init() {
-      UIFont.registerFonts()
-    }
+    public init() {  }
 
     // MARK: - Public Methods
     public func buttonTheme(_ value: ElevatedButtonTheme) -> Self {
