@@ -1,3 +1,6 @@
+## 3.1.1
+* Removed bundled AmpleSoftPro font, the default theme uses the system font
+
 ## 3.1.0
 * Removed Kingfisher dependency, remote images are loaded and cached by the SDK ([@icywire](https://github.com/icywire) thanks for help)
 * SSL pinning without system store

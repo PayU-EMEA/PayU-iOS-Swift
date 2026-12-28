@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|  
   s.name      = 'PUSDK'
-  s.version   = '3.1.0'
+  s.version   = '3.1.1'
   s.summary   = 'PayU mobile SDK for iOS'
   s.homepage  = 'https://developers.payu.com/europe/docs/mobile-sdk/ios/'
 
@@ -61,8 +61,6 @@ Pod::Spec.new do |s|
 
   s.subspec 'PUTheme' do |ss|
     ss.source_files       = 'PUTheme/Sources/PUTheme/**/*'
-    ss.resource_bundles   = {'PUTheme' => ['PUTheme/Sources/PUTheme/Resources/Fonts/*.{ttf}']}
-    ss.resources          = ['PUTheme/Sources/PUTheme/Resources/Fonts/*.{ttf}']
     ss.dependency         'PUSDK/PUCore'
   end
 
